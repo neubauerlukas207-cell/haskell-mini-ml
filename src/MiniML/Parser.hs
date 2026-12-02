@@ -83,14 +83,13 @@ keywords = ["let", "rec", "in", "fun", "if", "then", "else", "match", "with", "t
 keyword :: String -> Parser ()
 keyword w = lexeme (try (string w *> notFollowedBy identChar)) <?> show w
 
+-- | Identifikátor, který není klíčové slovo ani samotné @_@. Kontrola
+-- proběhne před konzumací vstupu, takže chyba ukazuje na začátek slova.
 identifier :: Parser Name
-identifier = lexeme (try (raw >>= check)) <?> "identifier"
+identifier = lexeme (try (notFollowedBy reserved *> raw)) <?> "identifier"
   where
     raw = (:) <$> (letterChar <|> char '_') <*> many identChar
-    check w
-      | w `elem` keywords = fail ("keyword " ++ show w ++ " cannot be used as an identifier")
-      | w == "_" = fail "'_' cannot be used as an identifier"
-      | otherwise = pure w
+    reserved = choice [try (string w *> notFollowedBy identChar) | w <- "_" : keywords]
 
 opChars :: String
 opChars = "+-*/<>=:@|&"

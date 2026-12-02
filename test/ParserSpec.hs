@@ -1,6 +1,6 @@
 module ParserSpec (spec) where
 
-import Data.Either (isLeft)
+import Data.Either (fromLeft, isLeft)
 import Data.List (isInfixOf)
 import Test.Hspec
 
@@ -24,7 +24,7 @@ nil :: Expr
 nil = ENil noLoc
 
 parseErrorOf :: String -> String
-parseErrorOf src = either id (const "") (parseExpr "<test>" src)
+parseErrorOf src = fromLeft "" (parseExpr "<test>" src)
 
 spec :: Spec
 spec = do
@@ -118,7 +118,7 @@ spec = do
       parseErrorOf "1 +" `shouldSatisfy` ("<test>:1:4:" `isInfixOf`)
 
     it "reports the line of an error in a multi-line program" $
-      either id (const "") (parseProgram "prog.ml" "let x = 1\nlet y = (2,\n")
+      fromLeft "" (parseProgram "prog.ml" "let x = 1\nlet y = (2,\n")
         `shouldSatisfy` ("prog.ml:3:1:" `isInfixOf`)
   where
     stripItem item = case item of
