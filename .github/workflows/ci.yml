@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: GHC ${{ matrix.ghc }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ghc: ['9.6.7', '9.8.4']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: haskell-actions/setup@v2
+        id: setup
+        with:
+          ghc-version: ${{ matrix.ghc }}
+          cabal-version: '3.12.1.0'
+          cabal-update: true
+
+      - name: Konfigurace (-Wall -Werror)
+        run: |
+          cabal configure --enable-tests --disable-documentation --ghc-options=-Werror
+          cabal build all --dry-run
+
+      - name: Obnovení cache závislostí
+        uses: actions/cache/restore@v6
+        id: cache
+        env:
+          key: ${{ runner.os }}-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ env.key }}-plan-${{ hashFiles('**/plan.json') }}
+          restore-keys: ${{ env.key }}-
+
+      - name: Sestavení závislostí
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: cabal build all --only-dependencies
+
+      - name: Uložení cache závislostí
+        uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build
+        run: cabal build all
+
+      - name: Testy (hspec + QuickCheck)
+        run: cabal test all --test-show-details=direct
+
+      - name: Smoke test – spuštění příkladu
+        run: |
+          set -euo pipefail
+          BIN=$(cabal list-bin mini-ml)
+          "$BIN" examples/demo.ml | tee out.txt
+          diff -u examples/demo.out out.txt
+
+      - name: Smoke test – typy, chyby a REPL
+        run: |
+          set -euo pipefail
+          BIN=$(cabal list-bin mini-ml)
+          "$BIN" check examples/demo.ml | tee types.txt
+          grep -qx "qsort : int list -> int list" types.txt
+          grep -qx "pair_up : 'a -> 'a \* 'a" types.txt
+
+          # typová chyba: nenulový návratový kód a hláška s pozicí
+          if "$BIN" examples/type-error.ml 2> err.txt; then
+            echo "a type error was expected"; exit 1
+          fi
+          cat err.txt
+          grep -q "examples/type-error.ml:5:20: type error: expected int, but got bool" err.txt
+
+          printf ':type map\nlet x = 21 * 2\nx :: [1]\n:quit\n' | "$BIN" | tee repl.txt
+          grep -q "map : ('a -> 'b) -> 'a list -> 'b list" repl.txt
+          grep -q "val x : int = 42" repl.txt
+          grep -q -- "- : int list = \[42; 1\]" repl.txt
+
+  hlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: haskell-actions/hlint-setup@v2
+      - uses: haskell-actions/hlint-run@v2
+        with:
+          path: '["src/", "app/", "test/"]'
+          fail-on: warning
