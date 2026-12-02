@@ -1,0 +1,13 @@
+dist-newstyle/
+dist/
+.stack-work/
+cabal.project.local*
+.ghc.environment.*
+*.hi
+*.o
+*.dyn_hi
+*.dyn_o
+*.prof
+*.hp
+.vscode/
+.idea/
